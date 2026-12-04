@@ -29,9 +29,22 @@ def canonical_path(name):
     return name
 
 
+def raise_walk_error(error):
+    raise error
+
+
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key: " + repr(key))
+        result[key] = value
+    return result
+
+
 def scan(root, excluded):
     entries = {}
-    for directory, dirs, filenames in os.walk(root, followlinks=False):
+    for directory, dirs, filenames in os.walk(root, followlinks=False, onerror=raise_walk_error):
         base = Path(directory)
         dirs[:] = sorted(d for d in dirs if not (base / d).is_symlink())
         for filename in sorted(filenames):
@@ -46,7 +59,7 @@ def scan(root, excluded):
 
 def load_baseline(path):
     with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=reject_duplicate_keys)
     if not isinstance(data, dict) or data.get("version") != 1 or data.get("algorithm") != "sha256":
         raise ValueError("unsupported baseline format")
     entries = data.get("files")
