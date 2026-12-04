@@ -102,5 +102,37 @@ class FileIntegrityTests(unittest.TestCase):
         self.assertEqual(self.run_cli("check").returncode, 2)
 
 
+    def test_reject_duplicate_manifest_keys(self):
+        self.baseline.write_text(
+            '{"version":1,"algorithm":"sha256","files":{},"files":{}}'
+        )
+        result = self.run_cli("check")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("duplicate JSON key", result.stderr)
+
+    def test_reject_duplicate_entry_keys(self):
+        digest = "0" * 64
+        self.baseline.write_text(
+            '{"version":1,"algorithm":"sha256","files":{"a.txt":'
+            '{"sha256":"' + digest + '","size":4,"size":5}}}'
+        )
+        result = self.run_cli("check")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("duplicate JSON key", result.stderr)
+
+    def test_walk_error_is_propagated(self):
+        import runpy
+        from unittest.mock import patch
+        module = runpy.run_path(str(SCRIPT))
+
+        def broken_walk(*args, **kwargs):
+            kwargs["onerror"](PermissionError("denied"))
+            return iter(())
+
+        with patch("os.walk", side_effect=broken_walk):
+            with self.assertRaises(PermissionError):
+                module["scan"](self.root, self.baseline)
+
+
 if __name__ == "__main__":
     unittest.main()
