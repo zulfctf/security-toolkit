@@ -85,6 +85,15 @@ class FileIntegrityTests(unittest.TestCase):
             "a.txt": {"sha256": "garbage", "size": 4}}}))
         self.assertEqual(self.run_cli("check").returncode, 2)
 
+    def test_reject_non_integer_version(self):
+        for version in (True, 1.0, "1", None):
+            with self.subTest(version=version):
+                self.baseline.write_text(json.dumps({
+                    "version": version, "algorithm": "sha256", "files": {}}))
+                result = self.run_cli("check")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("unsupported baseline format", result.stderr)
+
     def test_missing_baseline(self):
         self.assertEqual(self.run_cli("check").returncode, 2)
 
