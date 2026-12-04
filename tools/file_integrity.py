@@ -60,7 +60,7 @@ def scan(root, excluded):
 def load_baseline(path):
     with path.open("r", encoding="utf-8") as f:
         data = json.load(f, object_pairs_hook=reject_duplicate_keys)
-    if not isinstance(data, dict) or data.get("version") != 1 or data.get("algorithm") != "sha256":
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data.get("version") != 1 or data.get("algorithm") != "sha256":
         raise ValueError("unsupported baseline format")
     entries = data.get("files")
     if not isinstance(entries, dict):
