@@ -7,17 +7,32 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import stat
 
 BLOCK_SIZE = 1024 * 1024
 DIGEST_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 def file_hash(path):
+    """Hash and measure the same open regular file; reject observable changes."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError("not a regular file")
     h = hashlib.sha256()
-    with path.open("rb") as f:
+    with os.fdopen(os.open(path, flags), "rb") as f:
+        opened = os.fstat(f.fileno())
+        if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
+            raise ValueError("file replaced before hashing")
         for chunk in iter(lambda: f.read(BLOCK_SIZE), b""):
             h.update(chunk)
-    return h.hexdigest()
+        after = os.fstat(f.fileno())
+        current = path.lstat()
+        def signature(s):
+            return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if signature(opened) != signature(after) or signature(after) != signature(current):
+            raise ValueError("file changed during hashing")
+    return {"sha256": h.hexdigest(), "size": after.st_size}
 
 
 def canonical_path(name):
@@ -53,7 +68,7 @@ def scan(root, excluded):
                 continue
             name = path.relative_to(root).as_posix()
             canonical_path(name)
-            entries[name] = {"sha256": file_hash(path), "size": path.stat().st_size}
+            entries[name] = file_hash(path)
     return entries
 
 
